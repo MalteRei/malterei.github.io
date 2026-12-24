@@ -201,6 +201,7 @@ h1 {
   --tool: 44px;
   --tool-gap: 8px;
   --tool-filter: blur(12px);
+  --pressed-shadow: inset 0 0 0 1px var(--selected-border), var(--tool-shadow);
   --left: max(var(--edge), env(safe-area-inset-left));
   --right: max(var(--edge), env(safe-area-inset-right));
   position: relative;
@@ -243,10 +244,10 @@ h1 {
   backdrop-filter: var(--tool-filter);
 }
 #stage :where(#perspective, .zoom, #hint, #product, #status) { border-radius: var(--pill); }
-#stage :where(#perspective, #tools, .stage-bar) button:is([aria-pressed=true], :active) {
+#stage :where(#tools, .stage-bar) button:is([aria-pressed=true], :active) {
   color: var(--accent);
   background-color: var(--selected);
-  box-shadow: inset 0 0 0 1px var(--selected-border), var(--tool-shadow);
+  box-shadow: var(--pressed-shadow);
 }
 #stage button:active { transform: none; }
 #stage button:disabled { cursor: not-allowed; opacity: .55; }
@@ -359,12 +360,41 @@ h1 {
 #guides.overview { font-size: 12px; }
 #guides.overview line, #guides.overview circle { stroke-width: 1.35px; }
 #guides.overview .leader { stroke-dasharray: 3 2; }
+@property --walk-progress {
+  syntax: '<number>';
+  inherits: true;
+  initial-value: 0;
+}
 #perspective {
+  --walk-progress: 0;
+  --slide: .26s ease-in-out;
+  --inset: clamp(6px, 2vw, 12px);
+  /* Fade the labels and rim within the first and last 6% of travel, clear of the icons. */
+  --fade-distance: .06;
+  transition: --walk-progress var(--slide);
   position: absolute;
   top: var(--edge);
   left: var(--left);
   max-width: calc(100% - var(--left) - var(--right) - var(--tool) - var(--tool-gap));
   padding: 0;
+  /* Both labels size the shared middle column, so the walking help stays put. */
+  display: grid;
+  grid-template-columns: var(--tool) auto var(--tool);
+}
+#perspective:has(#firstPerson[aria-pressed=true]) { --walk-progress: 1; }
+#perspective::before, #perspective::after {
+  content: '';
+  position: absolute;
+  inset-block: 3px;
+  left: calc(3px + var(--walk-progress) * (100% - var(--tool)));
+  width: calc(var(--tool) - 6px);
+  border-radius: inherit;
+  pointer-events: none;
+}
+#perspective::before { background: var(--selected); }
+#perspective::after {
+  box-shadow: var(--pressed-shadow);
+  opacity: calc(1 - min(var(--walk-progress), 1 - var(--walk-progress)) / var(--fade-distance));
 }
 #perspective button, .zoom button {
   border: 3px solid transparent;
@@ -372,17 +402,35 @@ h1 {
   background-clip: padding-box;
   box-shadow: none;
 }
+#freeCamera { grid-column: 1 / 3; --collapse: calc(1 - var(--walk-progress)); }
+#firstPerson { grid-column: 2 / 4; --collapse: var(--walk-progress); justify-self: end; }
 #perspective button {
-  width: auto;
+  position: relative;
+  grid-row: 1;
+  justify-content: flex-start;
+  width: calc(100% - var(--collapse) * (100% - var(--tool)));
   min-width: var(--tool);
-  flex-shrink: 1;
   height: auto;
   min-height: var(--tool);
-  padding: 0 clamp(6px, 2vw, 12px);
+  padding: 0 var(--inset);
   font-size: 13px;
+  background-color: transparent;
+  transition: color var(--slide);
 }
-#perspective button[aria-pressed=true] { padding: 0; }
-#perspective button[aria-pressed=true] span { display: none; }
+#perspective button[aria-pressed=true] { color: var(--accent); }
+#perspective svg {
+  transform: translateX(calc(var(--collapse) * (var(--tool) / 2 - 3px - var(--inset) - 50%)));
+}
+#perspective span {
+  min-width: 0;
+  max-width: calc(100% * (1 - var(--collapse)));
+  line-height: 20px;
+  white-space: nowrap;
+  pointer-events: none;
+  opacity: calc(1 - var(--collapse) / var(--fade-distance));
+  transition: visibility var(--slide);
+}
+#perspective button[aria-pressed=true] span { visibility: hidden; }
 #tools {
   position: absolute;
   inset: var(--edge) var(--right) var(--edge) var(--left);
@@ -618,7 +666,8 @@ html:lang(de) dl { grid-template-columns: 1fr 2fr; }
 dd { margin: 0; }
 @media (hover:hover) {
   #touchPoints button:enabled:hover:not(:active) svg { transform: scale(1.1); }
-  #stage :where(#perspective, #tools, .stage-bar) button:where(:enabled:hover) {
+  #perspective button:hover { color: var(--accent); }
+  #stage :where(#tools, .stage-bar) button:where(:enabled:hover) {
     background-color: var(--hover);
     color: var(--accent);
   }
@@ -731,8 +780,14 @@ dd { margin: 0; }
   #tools .zoom { position: absolute; right: 0; bottom: 0; }
 }
 @media (max-height:415px) and (max-width:359px) {
-  #perspective button[aria-pressed=false] { gap: 4px; padding: 0 4px; font-size: 12px; }
-  html:lang(de) #firstPerson[aria-pressed=false] svg { display: none; }
+  #perspective { --inset: 2px; }
+  #perspective button { gap: 2px; font-size: 12px; }
+  html:lang(de) #firstPerson svg {
+    position: absolute;
+    right: 9px;
+    transform: none;
+    opacity: calc(2 * var(--walk-progress) - .5);
+  }
 }
 @media (max-width:375px), (max-height:415px), (max-width:470px) and (pointer:fine) {
   #stage:has(#walkPad:not([hidden])) #hint { width: var(--tool); padding: 0; border-radius: var(--tool-radius); }
